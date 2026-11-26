@@ -141,12 +141,12 @@ describe('Global byte size limits and whole-chunk eviction', () => {
     assert.ok(usage.rawValueBytes <= 3000, `Expected <= 3000, got ${usage.rawValueBytes}`);
     assert.ok(usage.rawValueBytes > 0);
 
-    const aAsc = await db1.queryValues('logsA', {start: t0, end: t0 + 200_000, order: 'asc'});
-    const bDesc = await db1.queryValues('logsB', {start: t0, end: t0 + 200_000, order: 'desc'});
-    assert.ok(aAsc.points.length > 0 && bDesc.points.length > 0);
+    const aAsc = await db1.queryValues('logsA', {start: t0, end: t0 + 200_000});
+    const bAsc = await db1.queryValues('logsB', {start: t0, end: t0 + 200_000});
+    assert.ok(aAsc.points.length > 0 && bAsc.points.length > 0);
     assert.equal(aAsc.points.at(-1)?.ts, t0 + 119_000);
-    assert.deepEqual(bDesc.points[0], {ts: t0 + 118_000, value: {idx: 118, tag: 'audit-event'}});
-    assert.ok(Math.abs(aAsc.points[0].ts - bDesc.points.at(-1)!.ts) <= 30_000);
+    assert.deepEqual(bAsc.points.at(-1), {ts: t0 + 118_000, value: {idx: 118, tag: 'audit-event'}});
+    assert.ok(Math.abs(aAsc.points[0].ts - bAsc.points[0].ts) <= 30_000);
 
     await db1.close();
 
@@ -160,7 +160,7 @@ describe('Global byte size limits and whole-chunk eviction', () => {
     });
     try {
       assert.equal(db2.getStorageUsage().rawValueBytes, usage.rawValueBytes);
-      const aReopen = await db2.queryValues('logsA', {start: t0, end: t0 + 200_000, order: 'asc'});
+      const aReopen = await db2.queryValues('logsA', {start: t0, end: t0 + 200_000});
       assert.deepEqual(aReopen.points, aAsc.points);
     } finally {
       await db2.close();

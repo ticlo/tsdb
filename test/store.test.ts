@@ -237,9 +237,8 @@ describe('ValueCodec and custom TsdbStore', () => {
           async appendBatch(entries) {
             rows.push(...entries);
           },
-          async readRange(startMs, endMs, limit, order = 'asc') {
+          async readRange(startMs, endMs, limit) {
             let matched = rows.filter((r) => r.ts >= startMs && r.ts <= endMs);
-            if (order === 'desc') matched = matched.slice().reverse();
             let truncated = false;
             if (limit !== undefined && limit >= 0 && matched.length > limit) {
               matched = matched.slice(0, limit);

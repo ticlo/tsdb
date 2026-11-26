@@ -1,6 +1,6 @@
 {
   "name": "ticlo-tsdb",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "High-performance embedded TypeScript time-series database with configurable dense rollups",
   "license": "MPL-2.0",
   "author": {

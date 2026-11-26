@@ -193,7 +193,6 @@ export interface ValueQueryOptions {
   start: TimestampInput;
   end: TimestampInput;
   limit?: number;
-  order?: 'asc' | 'desc';
 }
 
 export interface ValuePoint {

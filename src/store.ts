@@ -49,8 +49,7 @@ export interface ValueRawStore {
   readRange(
     startMs: number,
     endMs: number,
-    limit?: number,
-    order?: 'asc' | 'desc'
+    limit?: number
   ): Promise<{records: EncodedValueRecord[]; truncated: boolean}>;
   compact?(minTsKeep?: number, maxRecords?: number): Promise<void>;
   listChunks?(): ReadonlyArray<StorageChunkInfo>;

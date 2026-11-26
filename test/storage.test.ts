@@ -123,7 +123,7 @@ describe('NodeFileBackend storage and persistence', () => {
     await db.close();
   });
 
-  it('persists non-numeric value series with JSON payloads, order, and limit', async () => {
+  it('persists non-numeric value series with JSON payloads and limit', async () => {
     const dir = await makeTempDir();
     const t0 = Date.UTC(2026, 2, 1, 0, 0, 0, 0);
 
@@ -137,18 +137,20 @@ describe('NodeFileBackend storage and persistence', () => {
     const db2 = await Tsdb.open({dir, timezone: 'UTC', flushIntervalMs: 0});
     db2.write('events', t0 + 400, 'live-pending');
 
-    const asc = await db2.queryValues('events', {start: t0, end: t0 + 500, limit: 2, order: 'asc'});
-    assert.equal(asc.truncated, true);
-    assert.deepEqual(asc.points, [
+    const limited = await db2.queryValues('events', {start: t0, end: t0 + 500, limit: 2});
+    assert.equal(limited.truncated, true);
+    assert.deepEqual(limited.points, [
       {ts: t0 + 100, value: 'boot'},
       {ts: t0 + 200, value: {code: 200, tags: ['ok']}},
     ]);
 
-    const desc = await db2.queryValues('events', {start: t0, end: t0 + 500, limit: 2, order: 'desc'});
-    assert.equal(desc.truncated, true);
-    assert.deepEqual(desc.points, [
-      {ts: t0 + 400, value: 'live-pending'},
+    const all = await db2.queryValues('events', {start: t0, end: t0 + 500});
+    assert.equal(all.truncated, false);
+    assert.deepEqual(all.points, [
+      {ts: t0 + 100, value: 'boot'},
+      {ts: t0 + 200, value: {code: 200, tags: ['ok']}},
       {ts: t0 + 300, value: [1, 2, 3]},
+      {ts: t0 + 400, value: 'live-pending'},
     ]);
 
     await db2.close();

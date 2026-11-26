@@ -890,8 +890,7 @@ export class ValueRawFile implements ValueRawStore {
   async readRange(
     startMs: number,
     endMs: number,
-    limit?: number,
-    order: 'asc' | 'desc' = 'asc'
+    limit?: number
   ): Promise<{records: EncodedValueRecord[]; truncated: boolean}> {
     if (!this.opened) await this.open();
     if (this.chunks.length === 0) return {records: [], truncated: false};
@@ -906,53 +905,25 @@ export class ValueRawFile implements ValueRawStore {
     const records: EncodedValueRecord[] = [];
     let truncated = false;
 
-    if (order === 'asc') {
-      for (let ci = firstChunkIdx; ci <= lastChunkIdx; ++ci) {
-        const chunk = this.chunks[ci];
-        const {u8, dv, bodyLen} = await this.readChunkBody(chunk);
-        let pos = 0;
-        while (pos + VAL_RECORD_HEADER_BYTES <= bodyLen) {
-          const recTs = dv.getFloat64(pos, true);
-          const payloadLen = dv.getUint32(pos + 8, true);
-          if (recTs > endMs) break;
-          if (recTs >= startMs) {
-            if (hasLimit && records.length >= limit!) {
-              truncated = true;
-              break;
-            }
-            const decoded = this.decodeRecordAt(u8, dv, pos);
-            records.push(decoded.rec);
-            pos = decoded.nextPos;
-          } else {
-            pos += VAL_RECORD_HEADER_BYTES + payloadLen;
-          }
-        }
-        if (truncated) break;
-      }
-      return {records, truncated};
-    }
-
-    // Descending order: walk chunks backwards and matching offsets backwards.
-    for (let ci = lastChunkIdx; ci >= firstChunkIdx; --ci) {
+    for (let ci = firstChunkIdx; ci <= lastChunkIdx; ++ci) {
       const chunk = this.chunks[ci];
       const {u8, dv, bodyLen} = await this.readChunkBody(chunk);
-      const matchOffsets: number[] = [];
       let pos = 0;
       while (pos + VAL_RECORD_HEADER_BYTES <= bodyLen) {
         const recTs = dv.getFloat64(pos, true);
         const payloadLen = dv.getUint32(pos + 8, true);
         if (recTs > endMs) break;
         if (recTs >= startMs) {
-          matchOffsets.push(pos);
+          if (hasLimit && records.length >= limit!) {
+            truncated = true;
+            break;
+          }
+          const decoded = this.decodeRecordAt(u8, dv, pos);
+          records.push(decoded.rec);
+          pos = decoded.nextPos;
+        } else {
+          pos += VAL_RECORD_HEADER_BYTES + payloadLen;
         }
-        pos += VAL_RECORD_HEADER_BYTES + payloadLen;
-      }
-      for (let mi = matchOffsets.length - 1; mi >= 0; --mi) {
-        if (hasLimit && records.length >= limit!) {
-          truncated = true;
-          break;
-        }
-        records.push(this.decodeRecordAt(u8, dv, matchOffsets[mi]).rec);
       }
       if (truncated) break;
     }

@@ -1316,7 +1316,6 @@ export class ValueSeries {
   async query(options: ValueQueryOptions): Promise<ValueQueryResult> {
     const startMs = toEpochMs(options.start);
     const endMs = toEpochMs(options.end);
-    const order = options.order ?? 'asc';
     const timezone = this.calendar.timezone;
     if (endMs < startMs) {
       return {points: [], truncated: false, timezone};
@@ -1330,26 +1329,7 @@ export class ValueSeries {
       }
     }
 
-    if (order === 'desc') {
-      pendingMatches.reverse();
-      if (options.limit !== undefined && options.limit >= 0 && pendingMatches.length >= options.limit) {
-        return {
-          points: pendingMatches.slice(0, options.limit),
-          truncated: pendingMatches.length > options.limit || this.file!.recordCount > 0,
-          timezone,
-        };
-      }
-      const remainingLimit =
-        options.limit !== undefined && options.limit >= 0 ? options.limit - pendingMatches.length : undefined;
-      const diskRes = await this.file!.readRange(startMs, endMs, remainingLimit, 'desc');
-      return {
-        points: pendingMatches.concat(this.decodeRecords(diskRes.records)),
-        truncated: diskRes.truncated,
-        timezone,
-      };
-    }
-
-    const diskRes = await this.file!.readRange(startMs, endMs, options.limit, 'asc');
+    const diskRes = await this.file!.readRange(startMs, endMs, options.limit);
     const diskPoints = this.decodeRecords(diskRes.records);
     if (diskRes.truncated || pendingMatches.length === 0) {
       return {points: diskPoints, truncated: diskRes.truncated, timezone};
