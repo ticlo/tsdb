@@ -14,6 +14,7 @@ export {
 } from './time.ts';
 export type {ParsedInterval} from './time.ts';
 export type {
+  ChunkSizeOptions,
   EncodedValueRecord,
   IntervalString,
   IntervalUnit,
@@ -33,6 +34,9 @@ export type {
   SeriesKind,
   SeriesMeta,
   StandardInterval,
+  StorageChunkInfo,
+  StorageLimitOptions,
+  StorageUsageStats,
   TierOption,
   TimestampInput,
   TsdbOptions,

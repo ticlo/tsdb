@@ -105,6 +105,43 @@ export interface EncodedValueRecord {
   payload: string | null;
 }
 
+export interface StorageLimitOptions {
+  /** Total byte limit across all numeric/boolean series raw stores. */
+  rawNumericMaxBytes?: number;
+  /** Total byte limit across all non-numeric (`value`) series raw stores. */
+  rawValueMaxBytes?: number;
+  /** Total byte limit across all rollup tiers (`15s`, `5m`, `1h`, `1d`) combined. */
+  rollupMaxBytes?: number;
+  /** Target fraction of max size to trim down to when limit is exceeded (default: 0.7, range (0, 1)). */
+  trimTargetRatio?: number;
+  /** Minimum interval in ms between automatic size checks during flush (default: 0). */
+  checkIntervalMs?: number;
+}
+
+export interface ChunkSizeOptions {
+  /** Target max byte size per numeric raw chunk file (default: 65536). */
+  rawNumericChunkBytes?: number;
+  /** Target byte size threshold per value raw chunk file (default: 65536). */
+  rawValueChunkBytes?: number;
+  /** Maximum slots per rollup chunk file (default: 512). */
+  rollupChunkSlots?: number;
+}
+
+export interface StorageChunkInfo {
+  id: number;
+  minKey: number;
+  maxKey: number;
+  byteSize: number;
+  count: number;
+}
+
+export interface StorageUsageStats {
+  rawNumericBytes: number;
+  rawValueBytes: number;
+  rollupBytes: number;
+  rollupTierBytes: Record<RollupTier, number>;
+}
+
 export interface TsdbOptions {
   dir?: string;
   backend?: StorageBackend;
@@ -114,6 +151,8 @@ export interface TsdbOptions {
   weekStartsOn?: 0 | 1;
   flushIntervalMs?: number;
   defaultSeriesConfig?: Partial<Omit<SeriesConfig, 'kind'>>;
+  storageLimits?: StorageLimitOptions;
+  chunkSize?: ChunkSizeOptions;
 }
 
 export interface NumericQueryOptions {

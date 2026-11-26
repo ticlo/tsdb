@@ -1,12 +1,16 @@
 {
   "name": "ticlo-tsdb",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "High-performance embedded TypeScript time-series database with configurable dense rollups",
   "license": "MPL-2.0",
   "author": {
     "name": "Rick Zhou",
     "email": "rinick@gmail.com"
   },
+  "files": [
+    "dist",
+    "README.md"
+  ],
   "type": "module",
   "main": "./dist/index.js",
   "module": "./dist/index.js",
@@ -17,13 +21,6 @@
       "default": "./dist/index.js"
     }
   },
-  "files": [
-    "dist",
-    "README.md"
-  ],
-  "engines": {
-    "node": ">=24.0.0"
-  },
   "scripts": {
     "build": "tsgo -p tsconfig.build.json",
     "test": "node --test test/*.test.ts",
@@ -32,6 +29,10 @@
   },
   "dependencies": {},
   "devDependencies": {
-    "@types/node": "^26.5.0"
+    "@types/node": "^26.5.0",
+    "@typescript/native-preview": "7.0.0-dev.20260707.2"
+  },
+  "engines": {
+    "node": ">=24.0.0"
   }
 }

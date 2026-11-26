@@ -34,6 +34,7 @@ import type {
   RollupType,
   SeriesConfig,
   SeriesMeta,
+  StorageChunkInfo,
   TierOption,
   ValueCodec,
   ValuePoint,
@@ -257,6 +258,63 @@ export class NumericSeries {
 
   get hasDirtyData(): boolean {
     return this.dirty;
+  }
+
+  getRawByteSize(): number {
+    return this.rawFile?.byteSize ?? 0;
+  }
+
+  getRollupByteSize(tier: RollupTier): number {
+    return this.tiers[tier]?.file.byteSize ?? 0;
+  }
+
+  getActiveRollupTiers(): RollupTier[] {
+    return this.activeTiers.map((s) => s.tier);
+  }
+
+  listRawChunks(): ReadonlyArray<StorageChunkInfo> {
+    return this.rawFile?.listChunks?.() ?? [];
+  }
+
+  listRollupChunks(tier: RollupTier): ReadonlyArray<StorageChunkInfo> {
+    return this.tiers[tier]?.file.listChunks?.() ?? [];
+  }
+
+  dropRawChunks(chunkIds: ReadonlyArray<number>): Promise<void> {
+    if (!this.rawFile?.dropChunks || chunkIds.length === 0) return Promise.resolve();
+    this.flushChain = this.flushChain.then(() => this.rawFile!.dropChunks!(chunkIds));
+    return this.flushChain;
+  }
+
+  dropRollupChunks(tier: RollupTier, chunkIds: ReadonlyArray<number>): Promise<void> {
+    const state = this.tiers[tier];
+    if (!state?.file.dropChunks || chunkIds.length === 0) return Promise.resolve();
+    this.flushChain = this.flushChain.then(async () => {
+      await state.file.dropChunks!(chunkIds);
+      state.diskEndSlotId = state.file.hasData ? state.file.endSlotId : Number.NaN;
+      if (!state.file.hasData || (!Number.isNaN(state.openSlotId) && state.openSlotId < state.file.baseSlotId)) {
+        state.openSlotId = Number.NaN;
+        state.openCount = 0;
+        state.openSum = Number.NaN;
+        state.openMin = Number.NaN;
+        state.openMax = Number.NaN;
+        state.openInitial = Number.NaN;
+        state.openFirst = Number.NaN;
+        state.openFinal = Number.NaN;
+        state.lastWriteWasReopenSlot = false;
+      }
+      let anyHasOpen = false;
+      for (let i = 0; i < this.activeTiers.length; ++i) {
+        if (!Number.isNaN(this.activeTiers[i].openSlotId)) {
+          anyHasOpen = true;
+          break;
+        }
+      }
+      if (!anyHasOpen && (!this.rawFile || this.rawFile.recordCount === 0)) {
+        this.continuous = false;
+      }
+    });
+    return this.flushChain;
   }
 
   async open(): Promise<void> {
@@ -578,6 +636,28 @@ export class NumericSeries {
     return {firstSlotId: startId, data: out, count};
   }
 
+  private selectFallbackTier(startMs: number, endMs: number): TierRuntimeState | null {
+    let partialMatch: TierRuntimeState | null = null;
+    for (let i = 0; i < ROLLUP_TIERS_FINEST_TO_COARSEST.length; ++i) {
+      const tier = ROLLUP_TIERS_FINEST_TO_COARSEST[i];
+      const state = this.tiers[tier];
+      if (!state) continue;
+      const minSlot = this.getTierMinSlotId(state);
+      if (!Number.isFinite(minSlot)) {
+        if (!partialMatch) partialMatch = state;
+        continue;
+      }
+      const minCoveredTs = this.calendar.tierSlotToUtcMs(tier, minSlot);
+      if (minCoveredTs <= startMs) {
+        return state;
+      }
+      if (minCoveredTs <= endMs && !partialMatch) {
+        partialMatch = state;
+      }
+    }
+    return partialMatch ?? this.getFinestEnabledTier();
+  }
+
   private getFinestEnabledTier(): TierRuntimeState | null {
     for (let i = 0; i < ROLLUP_TIERS_FINEST_TO_COARSEST.length; ++i) {
       const state = this.tiers[ROLLUP_TIERS_FINEST_TO_COARSEST[i]];
@@ -586,7 +666,7 @@ export class NumericSeries {
     return null;
   }
 
-  private selectServingTier(parsed: ParsedInterval, startMs: number): TierRuntimeState | null {
+  private selectServingTier(parsed: ParsedInterval, startMs: number, endMs: number): TierRuntimeState | null {
     let partialMatch: TierRuntimeState | null = null;
     for (let i = 0; i < ROLLUP_TIERS_COARSEST_TO_FINEST.length; ++i) {
       const tier = ROLLUP_TIERS_COARSEST_TO_FINEST[i];
@@ -601,7 +681,9 @@ export class NumericSeries {
       if (minCoveredTs <= startMs) {
         return state;
       }
-      if (!partialMatch) partialMatch = state;
+      if (minCoveredTs <= endMs && !partialMatch) {
+        partialMatch = state;
+      }
     }
     return partialMatch;
   }
@@ -916,7 +998,7 @@ export class NumericSeries {
         };
       }
 
-      const finest = this.getFinestEnabledTier();
+      const finest = this.selectFallbackTier(startMs, endMs);
       if (!finest) {
         return {
           timestamps: new Float64Array(0),
@@ -968,7 +1050,7 @@ export class NumericSeries {
       options.interval === undefined ? selectAutoInterval(startMs, endMs) : options.interval;
     const parsedInterval = parseInterval(resolvedInterval);
 
-    const servingTier = this.selectServingTier(parsedInterval, startMs);
+    const servingTier = this.selectServingTier(parsedInterval, startMs, endMs);
     if (servingTier) {
       const res = await this.queryTierAsBuckets(servingTier, startMs, endMs, parsedInterval, rollup);
       return {
@@ -1023,7 +1105,7 @@ export class NumericSeries {
     }
 
     // Rule #6: raw is disabled and no dense tier divides targetInterval -> fallback + optional memory hybrid.
-    const finest = this.getFinestEnabledTier();
+    const finest = this.selectFallbackTier(startMs, endMs);
     if (!finest) {
       return {
         timestamps: new Float64Array(0),
@@ -1152,6 +1234,20 @@ export class ValueSeries {
 
   get hasDirtyData(): boolean {
     return this.pending.length > 0;
+  }
+
+  getByteSize(): number {
+    return this.file?.byteSize ?? 0;
+  }
+
+  listChunks(): ReadonlyArray<StorageChunkInfo> {
+    return this.file?.listChunks?.() ?? [];
+  }
+
+  dropChunks(chunkIds: ReadonlyArray<number>): Promise<void> {
+    if (!this.file?.dropChunks || chunkIds.length === 0) return Promise.resolve();
+    this.flushChain = this.flushChain.then(() => this.file!.dropChunks!(chunkIds));
+    return this.flushChain;
   }
 
   async open(): Promise<void> {

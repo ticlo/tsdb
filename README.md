@@ -13,6 +13,7 @@ Zero-dependency, performance-first embedded TypeScript time-series database desi
 - **Millisecond precision** inclusive `[start, end]` queries (`...59.999`), `auto` interval selection (`> 64` buckets), and `final` returning next-bucket timestamps
 - **Interruption-safe state**: data gaps reset `initial` to the resumed sample rather than carrying stale `final` values across downtime
 - **Hybrid recent memory ring cache**: optionally serves/stitches recent fine-grained points when disk only retains coarser tiers (`1h`/`1d`)
+- **Global byte size limits**: optional independent limits for numeric raw, non-numeric (`value`) raw, and combined rollups (`storageLimits`), deleting only whole chunks with cross-series time alignment and equal-size tier budgeting
 - **Pluggable `ValueCodec` & `TsdbStore`**: pass an external codec (e.g. `jsonesc`) for non-numeric values while strings are stored unescaped via a per-record flag, or swap in a custom `TsdbStore` implementation
 
 ## Usage
@@ -20,7 +21,15 @@ Zero-dependency, performance-first embedded TypeScript time-series database desi
 ```ts
 import {Tsdb} from 'ticlo-tsdb';
 
-const db = await Tsdb.open({dir: './tsdb-data'});
+const db = await Tsdb.open({
+  dir: './tsdb-data',
+  storageLimits: {
+    rawNumericMaxBytes: 512 * 1024 * 1024,
+    rawValueMaxBytes: 256 * 1024 * 1024,
+    rollupMaxBytes: 512 * 1024 * 1024,
+    trimTargetRatio: 0.7,
+  },
+});
 
 await db.createSeries('sensor.temp', {
   kind: 'number',
@@ -40,6 +49,9 @@ const res = await db.queryNumericColumns('sensor.temp', {
   interval: '1m',
   rollup: 'avg',
 });
+
+const usage = db.getStorageUsage();
+await db.enforceStorageLimits();
 
 await db.close();
 ```
